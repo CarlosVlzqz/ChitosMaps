@@ -1,0 +1,16 @@
+{
+  "appId": "app.chitos.maps",
+  "appName": "Chitos Maps",
+  "webDir": "dist/browser",
+  "loggingBehavior": "none",
+  "server": {
+    "androidScheme": "https",
+    "iosScheme": "capacitor",
+    "hostname": "localhost",
+    "cleartext": false
+  },
+  "android": {
+    "allowMixedContent": false,
+    "webContentsDebuggingEnabled": false
+  }
+}

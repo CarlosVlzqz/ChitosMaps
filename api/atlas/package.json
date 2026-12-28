@@ -1,0 +1,10 @@
+{
+  "name": "chitos-atlas",
+  "private": true,
+  "main": "index.cjs",
+  "scripts": {
+    "check": "node check.cjs",
+    "import-places": "node import.cjs"
+  },
+  "dependencies": { "mongodb": "^6.21.0" }
+}

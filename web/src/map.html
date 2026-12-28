@@ -1,0 +1,145 @@
+<main id="map" aria-label="Shared map"></main>
+@if (state; as trip) {
+  @if (!draft) {
+    <div class="search glass">
+      <form (submit)="$event.preventDefault(); field.blur(); search()">
+        <button aria-label="Search" class="link"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg></button>
+        <input #field type="text" enterkeyhint="search" autocomplete="off" placeholder="Search places or coordinates"
+          aria-label="Search places or coordinates" [value]="query" (input)="resetSearch(field.value)" (keydown.escape)="resetSearch()">
+        @if (query) { <button type="button" class="link close" aria-label="Clear search" (click)="resetSearch()">×</button> }
+      </form>
+      @if (query.trim()) {
+        <div class="results">
+          @for (p of matches; track p.id) {
+            <button (click)="selectPin(p)">{{p.name}}<small>Saved · {{distance(p) || 'Shared pin'}}</small></button>
+          }
+          @for (p of results; track $index) {
+            <button (click)="previewResult(p)">{{p.name}}<small>{{p.address}} {{distance(p)}}</small></button>
+          }
+          <small role="status">{{searching ? 'Searching…' : status || (results.length ? 'Photon · © OpenStreetMap contributors' : 'Press Search for places via Photon using your approximate area, or enter latitude, longitude.')}}</small>
+        </div>
+      }
+    </div>
+  }
+  <div class="dock">
+    @if (offline || cacheError || error || pinError || sync || alarmNotice || (alarms && !mine)) {
+      <p role="alert">{{offline && !error ? 'Offline · saved places are read-only' : error}} {{cacheError}} {{pinError}} {{sync}} {{alarmNotice}} {{alarms && !mine ? gps : ''}}</p>
+    }
+    @if (!draft && !expanded) {
+      <button class="locate glass" aria-label="Recenter on my location" (click)="locate()">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3" fill="currentColor"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3"/></svg>
+      </button>
+    }
+    <aside class="glass" [class.expanded]="expanded">
+    @if (draft; as pin) {
+    <form (submit)="$event.preventDefault(); change('',name.value)">
+      <label>New stop · {{pin.lat.toFixed(4)}}, {{pin.lng.toFixed(4)}}
+      <input #name [value]="draftName" (input)="draftName=name.value" [disabled]="saving || offline" required pattern=".*\S.*" maxlength="80" placeholder="Place name"></label>
+      <small>Tap again to move the pin. The dashed circle shows 500 m.</small>
+      <div><button [disabled]="saving || offline">{{saving ? 'Saving…' : 'Save pin'}}</button><button [disabled]="saving" type="button" class="light" (click)="cancel()">Cancel</button></div>
+    </form>
+    } @else {
+      <button class="handle" [attr.aria-expanded]="expanded" aria-label="Toggle panel"
+        (pointerdown)="swipeY=$event.clientY; $any($event.target).setPointerCapture($event.pointerId)"
+        (pointerup)="resizeSheet($event.clientY-swipeY < -12 || (abs($event.clientY-swipeY)<=12 && !expanded))"
+        (click)="!$event.detail && resizeSheet(!expanded)"></button>
+      @if (tab==='Alarm') {
+  <fieldset>
+    <legend>Proximity alarm · {{radius}} m</legend>
+    <select aria-label="Alarm destination" #choice [disabled]="alarms || !trip.places.length"
+      (change)="target=choice.value; saveAlarm()">
+      <option value="" [selected]="!target" disabled>Choose a destination</option>
+      @for (p of trip.places; track p.id) {
+        <option [value]="p.id" [selected]="target===p.id">{{p.name}} {{distance(p)}}</option>
+      }
+    </select>
+    <label>Radius
+      <select #range [disabled]="alarms" (change)="radius=+range.value; saveAlarm()">
+        @for (r of radii; track r) {
+          <option [value]="r" [selected]="radius===r">{{r}} m{{r>=3000 ? ' · train' : ''}}</option>
+        }
+      </select>
+    </label>
+    <small>Foreground only · location {{access.location}}</small>
+    @if (native) {
+      <small>Notifications {{access.notifications}}</small>
+      @if (access.notifications==='prompt') {
+        <button (click)="permissions('notifications')">Allow notifications</button>
+      }
+    }
+    <div>
+      <button [disabled]="!target" [attr.aria-pressed]="alarms" (click)="toggleAlarm()">{{alarms?'Stop alarm':'Start alarm'}}</button>
+      <button class="light" (click)="testAlarm()">Test alarm</button>
+    </div>
+    @if (!trip.places.length) { <small>Save a pin to start monitoring.</small> }
+    @if (alarms) {
+      <small role="status">{{gps}} · {{wake && !wake.released ? 'Keeping screen awake' : 'Keep screen awake manually'}}. Stay on this tab.</small>
+    }
+    @if (alarmNotice || soundNotice) { <p role="alert">{{alarmNotice}} {{soundNotice}}</p> }
+  </fieldset>
+      } @else if (tab==='Find') {
+      <header><h2>Find</h2><button class="link" (click)="logout()">Device {{trip.me ? 'B':'A'}} · Exit</button></header>
+  <div>
+    <button class="light" (click)="locate()">◎ Find me</button>
+    <button class="light" [disabled]="!trip.other" (click)="trip.other && focus(trip.other); resizeSheet(false)">
+      {{trip.other ? 'Partner '+distance(trip.other) : 'Partner offline'}}
+    </button>
+  </div>
+  <div>
+    <button [attr.aria-pressed]="sharing" (click)="toggleShare()">{{sharing?'Stop sharing':'Share location'}}</button>
+  </div>
+  <small>Foreground only · location {{access.location}} · {{alarms ? '' : gps}} {{sync}}</small>
+  @if (native && access.location==='prompt') {
+    <button (click)="permissions('location')">Allow location</button>
+  }
+  @if (sharing && !alarms) { <p>Keep this tab visible and your phone awake. GPS updates can pause when locked.</p> }
+      } @else {
+        <header>
+          <button class="link heading" (click)="resizeSheet(!expanded)">{{selected && !expanded ? 'Selected pin' : mine ? 'Nearby pins' : 'Saved pins'}} <b>{{trip.places.length}}</b></button>
+          <button class="light add" [disabled]="offline" (click)="placePin(map.getCenter())">+ Pin center</button>
+        </header>
+        @if (!mine) { <small>{{gps}}</small> }
+        @if (!trip.places.length) { <small>Search above or hold the map to drop a pin.</small> }
+        @for (place of visiblePins; track place.id) {
+          <article>
+            <button class="link place" (click)="selectPin(place)">{{place.name}}</button>
+            <small>{{distance(place)}}</small>
+            @if (expanded || selected===place.id) {
+              <button class="link close" [disabled]="saving || offline" [attr.aria-label]="'Delete '+place.name" (click)="change(place.id)">×</button>
+            }
+          </article>
+        }
+      }
+    }
+    </aside>
+    @if (!draft) {
+      <nav class="glass" aria-label="Map controls">
+        <button [class.active]="tab==='Find'" (click)="open('Find')">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m16 8-2.5 5.5L8 16l2.5-5.5Z"/></svg>Find{{sharing?' •':''}}</button>
+        <button [class.active]="tab==='Pins'" (click)="open('Pins')">
+          <svg viewBox="0 0 24 24"><path d="M20 10q0 5-8 12Q4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>Pins</button>
+        <button [class.active]="tab==='Alarm'" (click)="open('Alarm')">
+          <svg viewBox="0 0 24 24"><path d="M5 10a7 7 0 0 1 14 0v4l2 3H3l2-3Zm5 10q2 3 4 0"/></svg>Alarm{{alarms?' •':''}}</button>
+      </nav>
+    }
+  </div>
+} @else {
+<aside class="login glass">
+  <strong>Chitos<span>•</span>Maps</strong>
+  @if (error) { <p role="alert">{{error}}</p> }
+  <h2>Our travel map</h2>
+  @if (cacheError) { <p role="alert">{{cacheError}}</p> }
+  @if (closing) {
+    @if (error) { <button (click)="logout(false)">Retry logout</button> }
+    @else { <small>Signing out…</small> }
+  } @else {
+  <form (submit)="$event.preventDefault(); login(code.value)">
+    <label>Enter your device code<input type="password" #code required autocomplete="current-password"></label>
+    <button [disabled]="restoring || pending">{{restoring ? 'Loading…' : 'Open map →'}}</button>
+  </form>
+  }
+</aside>
+}
+@if (alert) {
+  <section role="alert"><h2>{{testing ? 'Test alarm' : 'Within '+radius+' m'}}</h2>{{alert}} {{soundNotice}}<button (click)="dismiss()">Dismiss alarm</button></section>
+}
