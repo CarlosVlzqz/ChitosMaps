@@ -11,3 +11,4 @@ data/
 *.pfx
 *.pem
 *.key
+.codex
