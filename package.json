@@ -7,6 +7,7 @@
   ],
   "scripts": {
     "setup:env": "node setup-env.mjs",
+    "setup:swagger": "npm install --save-dev -w api @nestjs/swagger@11",
     "dev": "concurrently -k \"npm run dev -w api\" \"npm run dev -w web\"",
     "build": "npm run build -w web && npm run build -w api",
     "start": "npm start -w api",

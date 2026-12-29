@@ -21,6 +21,10 @@ async function main() {
     allowedHeaders: ['Authorization', 'Content-Type'],
     maxAge: 600
   });
+  if (process.argv.includes('--swagger') && process.env.NODE_ENV !== 'production') {
+    const { setupSwagger } = await import('./swagger');
+    setupSwagger(app);
+  }
   app.useStaticAssets(resolve(__dirname,'../../web/dist/web/browser'));
   await app.listen(Number(process.env.PORT || 3000), '127.0.0.1');
 }
