@@ -2,15 +2,22 @@
 
 See [Phase 1 setup](PHASE1.md) for optional MongoDB Atlas storage, the Android and iOS build steps, and device checks. Background monitoring is pending.
 
-Angular and Leaflet in web/, NestJS in api/. Use Node 22.12+ on the Node 22 line and npm. Run from the repository root. Set TRIP_A and TRIP_B in your backend environment to different random device codes from your password manager (16–128 letters, digits, underscores or hyphens).
+Angular and Leaflet in web/, NestJS in api/. Use Node 22.12+ on the Node 22 line and npm. Run from the repository root.
 
 ```sh
 npm install
+npm run setup:env
 npm test
 npm run dev
 ```
 
-Open http://localhost:4200 in two tabs and enter a different code in each. Keep the codes private and reuse the same environment variables after restarts. Each code represents one person. Anyone with a code can edit the shared list and see the other person's shared location. Codes stay in session storage until exit or tab closure.
+Setup creates missing local files with owner-only permissions. It never overwrites existing settings. On first setup, it copies an exported `MONGODB_URI` into the backend file and an exported `CHITOS_API_ORIGIN` into the mobile file if provided. Variables exported in the shell take precedence at runtime. Restart the API after changing its file.
+
+- `api/.env` holds the two generated device codes, `PORT` and the optional `MONGODB_URI`. Keep the URI commented out for JSON storage. For an existing deployment, retain your original codes. The API and Atlas npm scripts load this file automatically.
+- `mobile/.env` holds only the public `CHITOS_API_ORIGIN` used by Capacitor sync. Its value ships in the app. Never put credentials here.
+- The browser uses relative `/api` requests. Angular proxies them to port 3000 in development and Nest serves them on the same origin in production. No web environment file is needed.
+
+Open http://localhost:4200 in two tabs and enter a different code from `TRIP_A` and `TRIP_B` in each. Keep the codes private. Each code represents one person. Anyone with a code can edit the shared list and see the other person's shared location. Codes stay in session storage until exit or tab closure.
 
 ## Two phones
 

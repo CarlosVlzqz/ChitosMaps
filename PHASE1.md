@@ -14,7 +14,7 @@ The API keeps using the original JSON file when `MONGODB_URI` is **unset**. A co
    npm run build -w api
    ```
 
-3. Set `MONGODB_URI` through the backend's secret configuration. Use Atlas's Node.js SRV URI and default TLS validation. Keep it out of Angular, Capacitor, shell history and logs. Deploy `api/atlas` with `api/dist` and install its dependencies.
+3. For local development, run `npm run setup:env` at the root and set `MONGODB_URI` in `api/.env`. Use the backend's secret configuration in production. Use Atlas's Node.js SRV URI and default TLS validation. Keep it out of Angular, Capacitor, shell history and logs. Deploy `api/atlas` with `api/dist` and install its dependencies.
    Run `npm --prefix api/atlas run check` in that environment. This verifies read access to `chitos.places` without fetching pins, printing credentials or modifying data. Write access is checked separately during the device test.
 4. For an existing JSON deployment, stop place writes, back up the private JSON file, and run the following **once** in the configured backend environment before switching traffic.
 
@@ -31,21 +31,21 @@ The client checks place revisions on resume, after mutations, and about once a m
 
 Android sync requires Node 22.12+ and the workspace and mobile packages. You can prepare the project while Android Studio downloads. Building the APK requires the Android SDK and JDK 21. Xcode is optional until iOS development starts. The separate `mobile` package targets Capacitor 8. Its first installation and the Atlas driver installation require registry access. Review exact resolved versions and retain generated lockfiles for subsequent builds.
 
-Run these from the repository root after installing the root workspace packages. Set `CHITOS_API_ORIGIN` to the public HTTPS origin of your Nest server without a path or trailing slash. This is public build configuration. Never put an authentication code or a database URI here.
+Run `npm run setup:env` from the repository root after installing the root workspace packages. In `mobile/.env`, uncomment `CHITOS_API_ORIGIN` and replace the example with your Nest server's public HTTPS origin without a path or trailing slash. This is public build configuration. Never put an authentication code or a database URI here.
 
 ```sh
 npm --prefix mobile install
-CHITOS_API_ORIGIN=https://map.example.org npm --prefix mobile run sync
+npm --prefix mobile run sync
 ```
 
-Replace the example domain with the HTTPS host reachable from your phone. Sync builds a separate Angular bundle in `mobile/dist/browser`, creates the Android project if missing, disables Android app backups and runs `cap sync android`. Re-run sync when web assets, the API origin or plugin dependencies change. Confirm that Capacitor discovers Geolocation, LocalNotifications and ChitosStorage during sync.
+Sync builds a separate Angular bundle in `mobile/dist/browser`, creates the Android project if missing, disables Android app backups and runs `cap sync android`. Re-run sync when web assets, the API origin or plugin dependencies change. Confirm that Capacitor discovers Geolocation, LocalNotifications and ChitosStorage during sync.
 
 Once Android Studio is installed, run `npm --prefix mobile run android` to open the generated project.
 
 ## Signing and optional iOS setup
 
 - **Android** — Use a physical device with USB debugging for testing. Use Android Studio's signed APK workflow for private releases. Keep the signing key and passwords outside this repository and back them up securely for future updates.
-- **iOS** — After installing full Xcode, use `CHITOS_API_ORIGIN=https://map.example.org npm --prefix mobile run sync -- ios` with your API origin, then `npm --prefix mobile run ios`. Use `-- all` to sync both targets together. Select a Personal Team in Xcode, enable automatic signing and use a connected iPhone with Developer Mode enabled. If the proposed identifier `app.chitos.maps` is unavailable, choose a unique identifier before first sync. Free provisioning requires periodic re-signing. No paid membership is assumed.
+- **iOS** — After installing full Xcode, use `npm --prefix mobile run sync -- ios`, then `npm --prefix mobile run ios`. Use `-- all` to sync both targets together. Select a Personal Team in Xcode, enable automatic signing and use a connected iPhone with Developer Mode enabled. If the proposed identifier `app.chitos.maps` is unavailable, choose a unique identifier before first sync. Free provisioning requires periodic re-signing. No paid membership is assumed.
 
 Native credentials are scoped to the API origin. Android protects local data with an Android Keystore key. iOS keeps the device code in Keychain and the cache in protected, backup-excluded app files. Access after reboot may require the first device unlock. The browser retains credentials and cached places only for that tab session. It needs connectivity to load the app shell initially. A cached device can read previously synchronized pins while offline until logout or an online authentication rejection.
 
