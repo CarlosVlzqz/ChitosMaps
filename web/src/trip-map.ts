@@ -2,6 +2,7 @@ import { Component, OnInit } from '@angular/core';
 import {platform} from './runtime';
 import {Access, Fix} from './platform';
 import {Point, Place, State, TripApi, Unauthorized, parseState, radii} from './trip';
+import {mapPins, MapTab, osmTiles} from './map-style';
 import * as L from 'leaflet';
 import { meters, arrivals, nearest, coordinates } from './geo.mjs';
 
@@ -11,11 +12,10 @@ import {searchPlaces, Result} from './search';
 export class TripMap implements OnInit {
   map!: L.Map;
   pins = L.layerGroup();
-  pinIcon = L.divIcon({className:'saved-pin',iconSize:[28,34],iconAnchor:[14,34]});
+  private readonly pinIcon = L.divIcon({className:'saved-pin',iconSize:[44,44],iconAnchor:[22,33]});
   people = L.layerGroup();
   draft?: L.LatLng;
   marker?: L.CircleMarker;
-  preview?: L.Circle;
   saving = false;
   pinError = '';
   private readonly api = new TripApi(platform);
@@ -46,7 +46,7 @@ export class TripMap implements OnInit {
   pending = false;
   revision = 0;
   autoFrame = true;
-  tab: 'Find'|'Pins'|'Alarm' = 'Pins';
+  tab: MapTab = 'Pins';
   expanded = false;
   selected = '';
   draftName = '';
@@ -81,24 +81,32 @@ export class TripMap implements OnInit {
       paddingBottomRight:[42,Math.min(270,height*.48)],maxZoom:16,animate:false});
   }
 
-  open(tab:TripMap['tab']) {
+  private showLayers(tab:MapTab, selection='') {
+    if (this.tab===tab && this.selected===selection) return;
+    const switched = this.tab!==tab;
+    this.tab = tab;
+    this.selected = selection;
+    this.drawPins();
+    if (switched) this.drawPeople();
+  }
+
+  open(tab:MapTab) {
     if (this.saving) return;
     this.cancel();
     this.resetSearch();
-    this.selected = '';
     if (tab==='Pins') {
       this.expanded = this.tab==='Pins' && !this.expanded;
       this.autoFrame = !this.mine;
       this.frame();
     } else this.expanded = true;
-    this.tab = tab;
+    this.showLayers(tab);
     if (tab!=='Pins') void this.permissions();
     if (tab==='Find' && navigator.onLine && !this.pending) void this.refresh(true);
     document.querySelector('aside')?.scrollTo(0,0);
   }
 
   resizeSheet(expand:boolean) {
-    if (this.tab!=='Pins' && !expand) this.tab='Pins';
+    if (this.tab!=='Pins' && !expand) this.showLayers('Pins');
     this.expanded = expand;
     document.querySelector('aside')?.scrollTo(0,0);
   }
@@ -107,8 +115,7 @@ export class TripMap implements OnInit {
     if (this.saving) return;
     this.cancel();
     this.resetSearch();
-    this.tab='Pins';
-    this.selected=p.id;
+    this.showLayers('Pins',p.id);
     this.expanded=false;
     this.focus(p);
   }
@@ -156,9 +163,7 @@ export class TripMap implements OnInit {
 
   ngOnInit() {
     this.map = L.map('map',{zoomControl:false}).setView(this.fallback,13);
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{
-      attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',maxZoom:19
-    }).addTo(this.map);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',osmTiles).addTo(this.map);
 
     this.pins.addTo(this.map);
     this.people.addTo(this.map);
@@ -168,7 +173,7 @@ export class TripMap implements OnInit {
       if (this.draft) this.placePin(e.latlng);
       else {
         this.resetSearch();
-        this.selected='';
+        this.showLayers('Pins');
         this.resizeSheet(false);
       }
     });
@@ -214,7 +219,6 @@ export class TripMap implements OnInit {
         if (saved.selection && saved.pins.places.some(p=>p.id===saved.selection?.destination.id)) {
           this.target = saved.selection.destination.id;
           this.radius = saved.selection.radius;
-          this.alarmNotice = 'Saved destination · monitoring off';
         }
         this.applyState({...saved.pins, other:null, now:Date.now()}, 0);
         this.offline = true;
@@ -293,6 +297,7 @@ export class TripMap implements OnInit {
       this.drawPeople();
     },60000-(next.now-next.other.at)-elapsed);
     if (changed) {
+      if (this.selected && !next.places.some(p=>p.id===this.selected)) this.selected = '';
       if (this.target && !next.places.some(p=>p.id===this.target)) {
         this.target = '';
         this.stopAlarm();
@@ -309,17 +314,13 @@ export class TripMap implements OnInit {
     if (!this.state || this.saving || this.offline) return;
     this.autoFrame=false;
     this.resetSearch();
-    this.tab='Pins';
     this.expanded=false;
-    this.selected='';
-    this.preview?.remove();
+    this.showLayers('Pins');
+    this.pins.clearLayers();
     this.marker?.remove();
     this.draft = position.wrap();
-    this.preview = L.circle(position,{
-      radius:500,color:'#b94117',dashArray:'6 5',weight:2,interactive:false
-    }).addTo(this.map);
     this.marker = L.circleMarker(position,{
-      radius:10,color:'#fff',fillColor:'#b94117',fillOpacity:1,interactive:false
+      radius:10,color:'#fff',fillColor:'#326653',fillOpacity:1,interactive:false
     }).addTo(this.map);
     document.querySelector('aside')?.scrollTo(0,0);
     this.map.panInside(position,{paddingTopLeft:[35,45],paddingBottomRight:[35,Math.min(260,this.map.getSize().y*.5)],animate:false});
@@ -327,10 +328,11 @@ export class TripMap implements OnInit {
 
   cancel() {
     this.pinError = '';
-    this.preview?.remove();
+    if (!this.draft) return;
     this.marker?.remove();
     this.draft = undefined;
     this.draftName='';
+    this.drawPins();
   }
 
   async change(id:string,name='') {
@@ -360,22 +362,29 @@ export class TripMap implements OnInit {
 
   drawPins() {
     this.pins.clearLayers();
-    for (const p of this.state?.places ?? []) {
-      if (this.alarms && this.target===p.id) L.circle(p,{radius:this.radius,color:'#15725b',weight:1,fillOpacity:.08,interactive:false}).addTo(this.pins);
+    for (const p of mapPins(this.state?.places ?? [],this.tab,this.target,!!this.draft)) {
+      const destination = this.tab==='Alarm';
+      if (destination) {
+        L.circle(p,{radius:this.radius,color:'#b98039',dashArray:'6 5',weight:2,
+          fillColor:'#d9a35f',fillOpacity:.12,interactive:false}).addTo(this.pins);
+      }
+      const selected = destination || this.selected===p.id;
+      const pin = L.marker(p,{icon:this.pinIcon,zIndexOffset:selected ? 1000 : 0})
+        .on('click',()=>this.selectPin(p)).addTo(this.pins);
+      pin.getElement()?.setAttribute('aria-label',p.name);
       const label = document.createElement('span');
       label.textContent = p.name;
-      L.marker(p,{icon:this.pinIcon,title:p.name})
-        .on('click',()=>this.selectPin(p))
-        .bindTooltip(label,{permanent:true,direction:'top',offset:[0,-35]}).addTo(this.pins);
+      pin.bindTooltip(label,{permanent:selected,direction:'top',offset:[0,-29],className:'pin-name'});
     }
   }
 
   drawPeople() {
     this.people.clearLayers();
     const dot = (p:Fix,color:string,title:string)=>{
-      L.circle(p,{radius:p.accuracy,color,weight:1,interactive:false}).addTo(this.people);
+      const finding = this.tab==='Find';
+      if (finding) L.circle(p,{radius:p.accuracy,color,weight:1,interactive:false}).addTo(this.people);
       L.circleMarker(p,{radius:9,color:'white',fillColor:color,fillOpacity:1})
-        .bindTooltip(title,{permanent:true,direction:'bottom'}).addTo(this.people);
+        .bindTooltip(title,{permanent:finding,direction:'bottom'}).addTo(this.people);
     };
     if (this.mine) dot(this.mine,'#146beb','You');
     if (this.state?.other) dot(this.state.other,'#843cd1','Partner');
@@ -466,6 +475,7 @@ export class TripMap implements OnInit {
 
   saveAlarm() {
     const destination = this.state?.places.find(p=>p.id===this.target);
+    if (this.tab==='Alarm') this.drawPins();
     this.alarmNotice = '';
     void this.api.configure(destination ? {destination,radius:this.radius} : undefined)
       .catch(()=>this.alarmNotice='Could not save alarm settings.');
@@ -504,7 +514,6 @@ export class TripMap implements OnInit {
 
   stopAlarm() {
     this.alarms = false;
-    this.drawPins();
     this.inside.clear();
     this.dismiss();
     void this.wake?.release();
@@ -517,7 +526,6 @@ export class TripMap implements OnInit {
     if (!this.target || !this.state?.places.some(p=>p.id===this.target)) return;
     this.saveAlarm();
     this.alarms = true;
-    this.drawPins();
     this.prepareAudio();
     this.start();
     if (this.alarms) {
