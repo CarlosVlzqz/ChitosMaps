@@ -35,7 +35,7 @@
     <form (submit)="$event.preventDefault(); change('',name.value)">
       <label>New stop · {{pin.lat.toFixed(4)}}, {{pin.lng.toFixed(4)}}
       <input #name [value]="draftName" (input)="draftName=name.value" [disabled]="saving || offline" required pattern=".*\S.*" maxlength="80" placeholder="Place name"></label>
-      <small>Tap again to move the pin. The dashed circle shows 500 m.</small>
+      <small>Tap the map to move the pin.</small>
       <div><button [disabled]="saving || offline">{{saving ? 'Saving…' : 'Save pin'}}</button><button [disabled]="saving" type="button" class="light" (click)="cancel()">Cancel</button></div>
     </form>
     } @else {
@@ -75,7 +75,8 @@
     @if (alarms) {
       <small role="status">{{gps}} · {{wake && !wake.released ? 'Keeping screen awake' : 'Keep screen awake manually'}}. Stay on this tab.</small>
     }
-    @if (alarmNotice || soundNotice) { <p role="alert">{{alarmNotice}} {{soundNotice}}</p> }
+    @if (target && !alarms) { <small>Monitoring off</small> }
+    @if (soundNotice) { <p role="alert">{{soundNotice}}</p> }
   </fieldset>
       } @else if (tab==='Find') {
       <header><h2>Find</h2><button class="link" (click)="logout()">Device {{trip.me ? 'B':'A'}} · Exit</button></header>
