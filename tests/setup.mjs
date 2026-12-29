@@ -1,11 +1,53 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import fs from 'node:fs';
+import {parseEnv} from 'node:util';
 import {sync} from '../mobile/sync.mjs';
 import {check} from '../api/atlas/check.cjs';
 import {collectionPlaces} from '../api/atlas/index.cjs';
+import {setup} from '../setup-env.mjs';
 
 const origin = 'https://example.invalid';
+
+test('environment setup keeps existing files and isolates public mobile settings', t => {
+  const files = new Map();
+  t.mock.method(console, 'log', () => {});
+  t.mock.method(fs, 'writeFileSync', (url, content, options) => {
+    assert.equal(options.mode, 0o600);
+    assert.equal(options.flag, 'wx');
+    if (files.has(url.href)) throw Object.assign(Error(), {code:'EEXIST'});
+    files.set(url.href, content);
+  });
+  setup({});
+  const api = new URL('../api/.env', import.meta.url).href;
+  const mobile = new URL('../mobile/.env', import.meta.url).href;
+  const settings = parseEnv(files.get(api));
+  assert.ok([settings.TRIP_A,settings.TRIP_B].every(s => /^[\w-]{16,128}$/.test(s)));
+  assert.ok(settings.TRIP_A !== settings.TRIP_B);
+  assert.equal(settings.PORT, '3000');
+  assert.ok(!('MONGODB_URI' in settings));
+  assert.ok(files.get(mobile).includes('CHITOS_API_ORIGIN'));
+  assert.ok(!/TRIP_[AB]|MONGODB_URI/.test(files.get(mobile)));
+  files.set(api, 'keep');
+  setup({});
+  assert.equal(files.get(api), 'keep');
+  assert.equal(process.exitCode ?? 0, 0);
+});
+
+test('Atlas URI goes only to the private backend settings', t => {
+  const files = new Map();
+  t.mock.method(console, 'log', () => {});
+  t.mock.method(fs, 'writeFileSync', (url, content) => files.set(url.href, content));
+  const uri = 'mongodb+srv://cluster.example.invalid/?retryWrites=true&w=majority';
+  assert.throws(()=>setup({MONGODB_URI:uri+'\nPORT=1234'}), /SRV URI/);
+  assert.throws(()=>setup({CHITOS_API_ORIGIN:uri}), /HTTPS API origin/);
+  assert.equal(files.size, 0);
+  setup({MONGODB_URI:uri, CHITOS_API_ORIGIN:origin});
+  const api = parseEnv(files.get(new URL('../api/.env',import.meta.url).href));
+  const mobile = parseEnv(files.get(new URL('../mobile/.env',import.meta.url).href));
+  assert.equal(api.MONGODB_URI,uri);
+  assert.deepEqual(mobile,{CHITOS_API_ORIGIN:origin});
+});
 
 test('default sync creates only Android, disables backups, and reuses the project on resync', t => {
   const commands = [];
