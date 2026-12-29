@@ -19,6 +19,12 @@ Setup creates missing local files with owner-only permissions. It never overwrit
 
 Open http://localhost:4200 in two tabs and enter a different code from `TRIP_A` and `TRIP_B` in each. Keep the codes private. Each code represents one person. Anyone with a code can edit the shared list and see the other person's shared location. Codes stay in session storage until exit or tab closure.
 
+## Swagger
+
+Run `npm run setup:swagger` once at the repository root to install the local UI, then start or restart `npm run dev`. Open [Swagger UI](http://127.0.0.1:3000/api/docs) on the API port. The [OpenAPI JSON](http://127.0.0.1:3000/api/docs/openapi.json) also works without the UI package. Both routes are disabled in production and under the default `npm start` command.
+
+Choose **Authorize**, enter one device code without the `Bearer` prefix, and try `GET /api/state`. Authorization lasts until you reload the page. POST and DELETE requests affect real shared data. A location POST publishes the supplied position to the other device.
+
 ## Two phones
 
 Run `npm run build && npm start` with those variables set. Nest serves the built app and API on 127.0.0.1 port 3000. Put an HTTPS reverse proxy on the same host and open its URL on both phones. For example, with Caddy and a domain pointing to your server, replace the hostname in this Caddyfile.

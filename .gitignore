@@ -5,6 +5,7 @@ data/
 .env*
 *.log
 /AGENTS.md
+/DESIGN.md
 *.jks
 *.keystore
 *.p12
